@@ -1,46 +1,84 @@
-import "./App.css";
-import { onChildAdded, push, ref, set } from "firebase/database";
+import { useEffect, useState } from "react";
+import { ref, push, set, onChildAdded } from "firebase/database";
 import { database } from "./firebase";
-import { useState, useEffect } from "react";
-
-// Save the Firebase message folder name as a constant to avoid bugs due to misspelling
-const DB_MESSAGES_KEY = "messages";
+import "./App.css";
 
 function App() {
   const [messages, setMessages] = useState([]);
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const messagesRef = ref(database, DB_MESSAGES_KEY);
-    // onChildAdded will return data for every child at the reference and every subsequent new child
-    onChildAdded(messagesRef, (data) => {
-      // Add the subsequent child to local component state, initialising a new array to trigger re-render
-      setMessages((prevState) =>
-        // Store message key so we can use it as a key in our list items when rendering messages
-        [...prevState, { key: data.key, val: data.val() }]
-      );
+    const messagesRef = ref(database, "messages");
+
+    const unsubscribe = onChildAdded(messagesRef, (snapshot) => {
+      const data = snapshot.val();
+
+      setMessages((oldMessages) => [
+        ...oldMessages,
+        {
+          id: snapshot.key,
+          text: data.text,
+          createdAt: data.createdAt,
+        },
+      ]);
     });
+
+    return () => unsubscribe();
   }, []);
 
-  const writeData = () => {
-    const messageListRef = ref(database, DB_MESSAGES_KEY);
-    const newMessageRef = push(messageListRef);
-    set(newMessageRef, "abc");
-  };
+  function writeData(text) {
+    const messagesRef = ref(database, "messages");
+    const newMessageRef = push(messagesRef);
 
-  // Convert messages in state to message JSX elements to render
-  let messageListItems = messages.map((message) => (
-    <li key={message.key}>{message.val}</li>
-  ));
+    return set(newMessageRef, {
+      text: text,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    if (message.trim() === "") {
+      return;
+    }
+
+    writeData(message.trim());
+    setMessage("");
+  }
+
+  function formatDate(dateString) {
+    return new Date(dateString).toLocaleString();
+  }
 
   return (
-    <>
-      <h1>Instagram Bootcamp</h1>
-      <div className="card">
-        {/* TODO: Add input field and add text input as messages in Firebase */}
-        <button onClick={writeData}>Send</button>
-        <ol>{messageListItems}</ol>
-      </div>
-    </>
+    <main className="app">
+      <section className="chat-card">
+        <header className="chat-header">
+          <h1>Tamkeengram Chat</h1>
+          <p>Firebase realtime chat</p>
+        </header>
+
+        <div className="messages">
+          {messages.map((item) => (
+            <article className="message" key={item.id}>
+              <p>{item.text}</p>
+              <span>{formatDate(item.createdAt)}</span>
+            </article>
+          ))}
+        </div>
+
+        <form className="chat-form" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder="Write a message..."
+          />
+          <button type="submit">Send</button>
+        </form>
+      </section>
+    </main>
   );
 }
 
